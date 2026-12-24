@@ -1,0 +1,55 @@
+name: Import public portfolio
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/import-site.yml']
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'BruceCHLee/brucechlee.github.io'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+      - name: Copy and verify the published website
+        shell: bash
+        run: |
+          set -euo pipefail
+          test ! -e index.html
+          mkdir -p assets
+          site="https://chih-hung-lee.yellow-moon-3748.chatgpt.site"
+          while read -r digest file; do
+            echo "Verifying $file"
+            remote="$file"
+            if [[ "$file" = "index.html" ]]; then remote=""; fi
+            curl --silent --show-error --fail --location --proto '=https' --max-redirs 3 --max-time 25 --retry 2 --compressed "$site/$remote" --output "$file"
+            printf '%s  %s\n' "$digest" "$file" | sha256sum --check
+          done <<'FILES'
+          20ccb90498d8ca511bb0be31a74eccd5f29fbe1161852ef72781b703929e98ec assets/DMSans_400Regular.ttf
+          3764a2ce62fa95596c3315c1a0ca379e7cf827ed397c97fc036925b9b20b74dc assets/DMSans_700Bold.ttf
+          7ed00e7c9cdf16ab7e2fd2361fe45d4f0b61263cd60aae398b27b7ee08108827 assets/Lora_400Regular.ttf
+          7d74015e950c2fb66519c7295b8155621d22200ae2ca2a4c6b43ce3c490cac87 assets/Lora_700Bold.ttf
+          137ce6bf98a33c6b06167a906694a3d07c9d0f13c36791541bc7e26f45bb73d4 assets/berno.webp
+          9af36190332437f5ecd09974de43c1f7c77a310a996cdd8ceb25628b458840e1 assets/dm-sans-LICENSE.txt
+          72c01eea637bca16b2d9518dd5bd5f5250ca81b4b3cc7ab9ac3749100dc51000 assets/e-nose.webp
+          552c8c3a2f408b12b46d54b8456577bf05395518c709aeb046e2f48e8dd21e15 assets/fragrance-semantics.png
+          1d9a970809ac804b582a6ce7f0ebc4e7fefcbfd7ff6299cad35ee656a21be716 assets/lora-LICENSE.txt
+          7ae406a589264921e6016e02b54a73f9fef9e1f27b7d00c0018f674d36e991ab assets/mark.svg
+          dc51836cafd58c844b320e26537b32b58b727b2b98c2fdf9a03867e07a863bfc assets/playscent.webp
+          87184c3795f01c3d82a47c623071b30a623b651b0758eee857a6090ca291ec1a assets/plume.svg
+          a7d81b6d8d58b950da4db097435aeacdd2d92581ef76d92bb9940e7ff7012f07 assets/portrait.png
+          c5f44c6c43a6353c481fb75e2d72af810bdc368f8b98f64b443d7dc16608bac7 assets/scent-mbti.png
+          0acef532c73af444db1ffca52a2e62dd1017e6e46870635960d482d285bde980 assets/scentecho.webp
+          b4ca6c9166ae26756a7ea84b13bca0a1954c64c836466eea5c8eade8520004ef assets/scentremix.jpg
+          2e0cf8abe5f5cb730e271eda24718f376c1eeacc6fd908d4ba19000492252468 site.js
+          fbfb9ceadef1d7de035b6503bbd91a94ba77baafe20f6ec9cca2fbd6539c36f3 style.css
+          99922e39bb4fbe71a00c9f72638f1c87955cbe0b7d6e390357c8e5c81313d2bb index.html
+          a9cdb167dddc4117c53b3bf7a6ed1e3c74001c89886b1c40cad05454afec254a zh.html
+          FILES
+          touch .nojekyll
+          git add .nojekyll index.html zh.html style.css site.js assets
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Publish English and Chinese portfolio pages and assets"
+          git push origin HEAD:main
