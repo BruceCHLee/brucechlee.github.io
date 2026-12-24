@@ -41,6 +41,127 @@ lang.addEventListener('click',()=>{
  const current=nav.querySelector('[aria-current]')
  lang.hash=window.scrollY>100?current.hash:''
 })
+// Selected Research: keep the original project elements and their dialog bindings.
+function setupResearchSlider(){
+  const section=document.getElementById('research')
+  const grid=document.getElementById('projects')
+  const cards=[...grid.querySelectorAll('.project')]
+  if(!cards.length)return
+
+  const phone=matchMedia('(max-width:740px)')
+  const motion=matchMedia('(prefers-reduced-motion: no-preference)')
+  const visibleCount=()=>Math.min(cards.length,phone.matches?1:3)
+  const heading=section.querySelector('.heading')
+  const controls=document.createElement('div')
+  const viewport=document.createElement('div')
+  const status=document.createElement('span')
+  section.classList.add('research-slider')
+  controls.className='research-controls'
+  controls.setAttribute('role','group')
+  controls.setAttribute('aria-label',zh?'瀏覽精選研究':'Browse selected research')
+  status.className='research-announcement'
+  status.setAttribute('role','status')
+  status.setAttribute('aria-atomic','true')
+  viewport.className='research-viewport'
+  grid.before(viewport)
+  viewport.append(grid)
+  heading.append(controls)
+  section.append(status)
+
+  let start=0
+  let transition=null
+  function draw(){
+    const ordered=cards.slice(start).concat(cards.slice(0,start))
+    const count=visibleCount()
+    controls.hidden=count===cards.length
+    ordered.forEach((card,i)=>card.hidden=i>=count)
+    grid.replaceChildren(...ordered)
+    status.textContent=ordered.slice(0,count).map(card=>card.querySelector('.project-name').textContent).join(zh?'、':', ')
+  }
+
+  function move(direction){
+    if(controls.hidden)return
+    if(transition)transition.cancel()
+    const count=visibleCount()
+    const focusIndex=[...grid.children].indexOf(document.activeElement)
+    const outgoing=grid.children[direction>0?0:count-1]
+    const animate=motion.matches && typeof grid.animate==='function'
+    const width=outgoing.getBoundingClientRect().width
+    start=(start+direction+cards.length)%cards.length
+    draw()
+
+    if(focusIndex>=0){
+      const replacement=grid.children[focusIndex]
+      const fallback=direction>0?next:prev
+      const focusTarget=replacement.tagName==='BUTTON'?replacement:fallback
+      focusTarget.focus({preventScroll:true})
+    }
+    if(!animate||!width)return
+
+    // Draw the departing card outside the row while the new row slides into place.
+    const step=width+parseFloat(getComputedStyle(grid).columnGap)
+    const copy=outgoing.cloneNode(true)
+    copy.hidden=false
+    copy.inert=true
+    copy.setAttribute('aria-hidden','true')
+    copy.style.cssText='position:absolute;top:0;pointer-events:none;width:'+width+'px;'+
+      (direction>0?'left':'right')+':-'+step+'px'
+    grid.append(copy)
+    const slide=grid.animate([{transform:'translateX('+(direction*step)+'px)'},{transform:'translateX(0)'}],
+      {duration:285,easing:'cubic-bezier(.22,.68,.27,1)'})
+    transition=slide
+    slide.onfinish=slide.oncancel=()=>{
+      copy.remove()
+      if(transition===slide)transition=null
+    }
+  }
+
+  function arrow(name,label,direction){
+    const button=document.createElement('button')
+    button.type='button'
+    button.className='research-'+name
+    button.setAttribute('aria-label',label)
+    button.setAttribute('aria-controls',grid.id)
+    button.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+
+      (direction>0?'M9 5.5 15.5 12 9 18.5':'M15 5.5 8.5 12 15 18.5')+'"/></svg>'
+    button.addEventListener('click',()=>move(direction))
+    controls.append(button)
+    return button
+  }
+  const prev=arrow('prev',zh?'上一個研究專案':'Previous research project',-1)
+  const next=arrow('next',zh?'下一個研究專案':'Next research project',1)
+  section.addEventListener('keydown',event=>{
+    if(event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||controls.hidden)return
+    if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return
+    event.preventDefault()
+    move(event.key==='ArrowRight'?1:-1)
+  })
+
+  let touch=null
+  grid.addEventListener('touchstart',event=>{
+    touch=event.touches.length===1?event.touches[0]:null
+  },{passive:true})
+  grid.addEventListener('touchcancel',()=>touch=null)
+  grid.addEventListener('touchend',event=>{
+    if(!touch)return
+    const end=event.changedTouches[0]
+    const dx=end.clientX-touch.clientX
+    const dy=end.clientY-touch.clientY
+    touch=null
+    if(Math.abs(dx)<42||Math.abs(dx)<Math.abs(dy)*1.35)return
+    if(event.cancelable)event.preventDefault()
+    move(dx<0?1:-1)
+  },{passive:false})
+  phone.addEventListener('change',()=>{
+    if(transition)transition.cancel()
+    draw()
+    markSection()
+  })
+  draw()
+  markSection()
+}
+setupResearchSlider()
+
 document.querySelectorAll('.more').forEach(button=>{
  button.addEventListener('click',()=>{
    const expanded=button.getAttribute('aria-expanded')==='true'
@@ -50,7 +171,6 @@ document.querySelectorAll('.more').forEach(button=>{
    button.querySelector('span').textContent=expanded?button.dataset.show:button.dataset.less
    const shortLabel=button.querySelector(".compact")
    if(shortLabel)shortLabel.textContent=expanded?"View all":"Show less"
-   if(!expanded&&matchMedia("(max-width:740px)").matches&&target.id==="projects")target.querySelector("[data-extra]").scrollIntoView({block:"start"})
    markSection()
  })
 })
